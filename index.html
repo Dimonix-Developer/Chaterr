@@ -169,9 +169,11 @@ $("publishBtn").onclick=async()=>{const text=$("postText").value.trim(),file=sel
 
 
 
-async function loadChannelProfile(uid=currentUser.uid){
+async function loadChannelProfile(uid=currentUser?currentUser.uid:null){
+ if(!uid){channelProfile={};return}
  const snap=await getDoc(doc(db,"channelProfiles",uid));
- channelProfile=snap.exists()?snap.data():{uid,name:uid===currentUser.uid?(profile.displayName||profile.username||"Мой канал"):"Канал",username:uid===currentUser.uid?(profile.username||""):"",avatarUrl:uid===currentUser.uid?(profile.photoURL||currentUser.photoURL||""):"",bio:""};
+ const owner=!!currentUser&&uid===currentUser.uid;
+ channelProfile=snap.exists()?snap.data():{uid,name:owner?(profile.displayName||profile.username||"Мой канал"):"Канал",username:owner?(profile.username||""):"",avatarUrl:owner?(profile.photoURL||currentUser.photoURL||""):"",bio:""};
 }
 async function renderChannelPanel(uid=viewedChannelUid||(currentUser?currentUser.uid:null)){
  const panel=$("channelPanel");if(viewMode!=="profile"){panel.style.display="none";return}panel.style.display="block";viewedChannelUid=uid;
