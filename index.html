@@ -175,31 +175,21 @@ function openVideoViewer(id){activeViewerPost=allPosts.find(p=>p.id===id);if(!ac
 $("closeVideo").onclick=()=>{$("videoOverlay").classList.remove("open");$("viewerVideo").pause();$("viewerVideo").src=""};$("closeShare").onclick=()=>$("shareOverlay").classList.remove("open");
 
 async function renderPeopleView(mode){
- const feed=$("feed");
- feed.innerHTML='<div class="empty">Загружаем…</div>';
+ const feed=$("feed");feed.innerHTML='<div class="empty">Загружаем друзей и переписки…</div>';
  try{
-  const snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
-  const rows=await Promise.all(snap.docs.map(async d=>{
-   const data=d.data(),members=Array.isArray(data.members)?data.members:[];
-   const uid=members.find(x=>x!==currentUser.uid);
-   if(!uid)return null;
-   let p={};
-   try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch(e){console.warn("Не удалось загрузить профиль собеседника",e)}
-   return {uid,name:p.username||p.displayName||"Пользователь",photo:p.photoURL||"",subtitle:data.lastMessage||"Открыть переписку"};
-  }));
-  const clean=rows.filter(Boolean);
-  if(!clean.length){
-   feed.innerHTML='<div class="empty">✉️ Пока нет переписок. Когда появится чат в Chatly, он отобразится здесь.</div>';
-   return;
-  }
-  feed.innerHTML=clean.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name)+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name)+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle)+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
+  const [chats,contacts]=await Promise.all([getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid))),getDocs(collection(db,"users",currentUser.uid,"contacts"))]);
+  const people=new Map();
+  contacts.docs.forEach(d=>{const x=d.data()||{},uid=x.uid||x.contactUid||x.userId||x.friendUid||d.id;if(uid&&uid!==currentUser.uid)people.set(uid,{uid,subtitle:"Друг в Chatly · начать переписку"})});
+  const rows=await Promise.all(chats.docs.map(async d=>{const data=d.data(),members=Array.isArray(data.members)?data.members:[],uid=members.find(x=>x!==currentUser.uid);if(!uid)return null;let p={};try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch(e){console.warn("Не удалось загрузить профиль собеседника",e)}return {uid,name:p.username||p.displayName||"Пользователь",photo:p.photoURL||"",subtitle:data.lastMessage||"Открыть переписку",hasChat:true}}));
+  rows.filter(Boolean).forEach(x=>people.set(x.uid,{...people.get(x.uid),...x}));
+  const clean=[...people.values()];
+  if(!clean.length){feed.innerHTML='<div class="empty">✉️ Пока нет друзей или переписок в Chatly.</div>';return}
+  const missing=clean.filter(x=>!x.name);
+  await Promise.all(missing.map(async x=>{try{const ps=await getDoc(doc(db,"users",x.uid));if(ps.exists()){const p=ps.data();x.name=p.username||p.displayName||"Пользователь";x.photo=p.photoURL||""}}catch{}}));
+  feed.innerHTML=clean.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name||"Пользователь")+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name||"Пользователь")+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle||"Открыть переписку")+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
   feed.querySelectorAll("[data-open-chat]").forEach(el=>el.onclick=()=>{location.href="https://dimonix-developer.github.io/Chatly---call-your-friends-and-chat/chat.html?uid="+encodeURIComponent(el.dataset.openChat)});
- }catch(e){
-  console.error("Chaterr inbox error:",e);
-  feed.innerHTML='<div class="empty">Не удалось загрузить входящие: '+escapeHtml(e.message)+'</div>';
- }
+ }catch(e){console.error("Chaterr inbox error:",e);feed.innerHTML='<div class="empty">Не удалось загрузить входящие: '+escapeHtml(e.message)+'</div>'}
 }
-
 async function loadFriendsFeed(){
  const feed=$("feed");
  feed.innerHTML='<div class="empty">Загружаем публикации друзей…</div>';
