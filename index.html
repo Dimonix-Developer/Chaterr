@@ -133,21 +133,28 @@ async function renderPeopleView(mode){
  feed.innerHTML='<div class="empty">Загружаем…</div>';
  try{
   let rows=[];
+  let snap;
+  try{
+   snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
+  }catch(e){
+   throw new Error("Не удалось прочитать список chats: "+e.message);
+  }
   if(mode==="friends"){
-   // Показываем только собеседников, которым текущий пользователь сам хотя бы раз отправил сообщение.
-   // Если человек написал первым, но пользователь ему ещё не ответил, он в «Друзьях» не появится.
-   const snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
    rows=await Promise.all(snap.docs.map(async d=>{
     const data=d.data(),uid=(data.members||[]).find(x=>x!==currentUser.uid);
     if(!uid)return null;
-    const sentSnap=await getDocs(query(collection(db,"chats",d.id,"messages"),where("uid","==",currentUser.uid),limit(1)));
+    let sentSnap;
+    try{
+     sentSnap=await getDocs(query(collection(db,"chats",d.id,"messages"),where("uid","==",currentUser.uid),limit(1)));
+    }catch(e){
+     throw new Error("Нет доступа к сообщениям чата "+d.id+": "+e.message);
+    }
     if(sentSnap.empty)return null;
     let p={};try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch{}
     return {uid,name:p.username||"Пользователь",photo:p.photoURL||"",subtitle:"Вы переписывались в Chatly"};
    }));
    rows=rows.filter(Boolean);
   }else{
-   const snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
    rows=await Promise.all(snap.docs.map(async d=>{
     const data=d.data(),uid=(data.members||[]).find(x=>x!==currentUser.uid);
     if(!uid)return null;
@@ -163,6 +170,7 @@ async function renderPeopleView(mode){
   feed.innerHTML=rows.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name)+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name)+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle)+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
   feed.querySelectorAll("[data-open-chat]").forEach(el=>el.onclick=()=>{location.href="https://dimonix-developer.github.io/Chatly---call-your-friends-and-chat/chat.html?uid="+encodeURIComponent(el.dataset.openChat)});
  }catch(e){
+  console.error("Chaterr people view error:",e);
   feed.innerHTML='<div class="empty">Не удалось загрузить раздел: '+escapeHtml(e.message)+'</div>';
  }
 }
