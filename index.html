@@ -167,62 +167,61 @@ function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","
 function escapeAttr(s=""){return escapeHtml(s);}
 function dateText(ts){try{return ts?.toDate?ts.toDate().toLocaleString("ru-RU"):"только что"}catch{return"только что"}}
 let tiktokVideoObserver=null;
+function isVideoPost(p){
+ const kind=String(p.mediaType||p.type||"").toLowerCase();
+ const url=String(p.mediaUrl||p.videoUrl||"").toLowerCase();
+ return kind==="video"||kind.startsWith("video/")||url.includes("/video/upload/")||url.endsWith(".mp4")||url.includes(".mp4?");
+}
+function postMediaUrl(p){return p.mediaUrl||p.videoUrl||""}
 function render(){
-  if(viewMode==="inbox"||viewMode==="create")return;
-  const feed=$("feed");
-  const posts=allPosts.filter(p=>{
-    if(viewMode==="profile")return p.uid===viewedChannelUid;
-    if(viewMode==="friends")return friendUids.has(p.uid)&&(p.mediaType==="video"||p.mediaType==="image");
-    return true;
-  });
-  feed.classList.toggle("profile-video-grid",viewMode==="profile");
-  feed.classList.toggle("tiktok-home-feed",viewMode==="home");
-  if(viewMode==="profile"){
-    const mediaPosts=posts.filter(p=>p.mediaUrl&&(p.mediaType==="video"||p.mediaType==="image"));
-    if(!mediaPosts.length){
-      feed.innerHTML='<div class="empty">Пока нет видео и фото. Опубликуй первое! ✨</div>';
-      return;
-    }
-    feed.innerHTML=mediaPosts.map(p=>{
-      const media=p.mediaType==="video"
-        ?'<video class="profile-tile-media" muted playsinline preload="metadata" src="'+escapeAttr(p.mediaUrl)+'"></video><span class="profile-tile-play">▶</span>'
-        :'<img class="profile-tile-media" loading="lazy" src="'+escapeAttr(p.mediaUrl)+'" alt="Публикация">';
-      return '<button type="button" class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" aria-label="Открыть публикацию">'+media+'<span class="profile-tile-likes">♥ '+(p.likes||[]).length+'</span></button>';
-    }).join("");
-    feed.querySelectorAll("[data-profile-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.profileVideo));
-    return;
-  }
-  if(!posts.length){
-    feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';
-    return;
-  }
-  feed.innerHTML=posts.map(p=>{
-    const liked=!!currentUser&&(p.likes||[]).includes(currentUser.uid);
-    const tiktokVideo=viewMode==="home"&&p.mediaType==="video"&&!!p.mediaUrl;
-    const media=p.mediaUrl?(p.mediaType==="video"
-      ?'<video class="post-media" '+(tiktokVideo?'data-tiktok-video="1" autoplay muted loop':'controls')+' playsinline preload="metadata" src="'+escapeAttr(p.mediaUrl)+'"></video>'
-      :'<img class="post-media" loading="lazy" src="'+escapeAttr(p.mediaUrl)+'" alt="Фото публикации">'):"";
-    return '<article id="post-'+p.id+'" class="post tiktok-post'+(p.mediaUrl?' has-media':'')+(p.mediaType==="video"?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+p.uid+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео, чтобы открыть просмотр и комментарии</div>':"")+'<div class="post-actions">'+(p.uid===currentUser.uid?'<button data-delete="'+p.id+'">🗑 Удалить</button>':"")+(p.mediaType==="video"?'<button data-view-video="'+p.id+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+p.id+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+p.id+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+p.id+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+p.id+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+p.id+'">Отправить</button></div></article>';
+ if(viewMode==="inbox"||viewMode==="create")return;
+ const feed=$("feed");
+ const posts=allPosts.filter(p=>{
+  if(viewMode==="profile")return p.uid===viewedChannelUid;
+  if(viewMode==="friends")return friendUids.has(p.uid)&&(postMediaUrl(p));
+  return true;
+ });
+ feed.classList.toggle("profile-video-grid",viewMode==="profile");
+ feed.classList.toggle("tiktok-home-feed",viewMode==="home");
+ if(viewMode==="profile"){
+  const mediaPosts=posts.filter(p=>postMediaUrl(p));
+  if(!mediaPosts.length){feed.innerHTML='<div class="empty">Пока нет фото и видео. Опубликуй первое! ✨</div>';return}
+  feed.innerHTML=mediaPosts.map(p=>{
+   const url=postMediaUrl(p),video=isVideoPost(p);
+   const media=video
+    ?'<video class="profile-tile-media" muted playsinline preload="metadata" src="'+escapeAttr(url)+'"></video><span class="profile-tile-play">▶</span>'
+    :'<img class="profile-tile-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Публикация">';
+   return '<button type="button" class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" aria-label="Открыть публикацию">'+media+'</button>';
   }).join("");
-  const sharedPostId=new URLSearchParams(location.search).get("post");
-  if(sharedPostId){const target=document.getElementById("post-"+sharedPostId);if(target)target.scrollIntoView({behavior:"smooth",block:"center"});}
-  feed.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>openChannel(b.dataset.channel));
-  feed.querySelectorAll("[data-view-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.viewVideo));
-  feed.querySelectorAll("[data-tiktok-video]").forEach(v=>v.onclick=()=>openVideoViewer(v.closest(".post")?.id?.replace("post-","")));
-  feed.querySelectorAll("[data-comment-focus]").forEach(b=>b.onclick=()=>{const p=allPosts.find(x=>x.id===b.dataset.commentFocus);if(!p)return;if(p.mediaType==="video"&&p.mediaUrl){openVideoViewer(p.id);return}const box=document.getElementById("comment-"+p.id);box?.scrollIntoView({behavior:"smooth",block:"center"});box?.focus();});
-  feed.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>{if(!currentUser){login();return}openShare(b.dataset.share)});
-  feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id));}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
-  feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{if(!currentUser){login();return}const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message));});
-  feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;if(!currentUser){login();return}b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value="";}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
-  if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
-  if(viewMode==="home"&&"IntersectionObserver" in window){
-    tiktokVideoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
-      const video=entry.target;
-      if(entry.isIntersecting&&entry.intersectionRatio>=0.65){video.play().catch(()=>{});}
-      else video.pause();
-    }),{threshold:[0,0.65,1]});
-    feed.querySelectorAll("[data-tiktok-video]").forEach(v=>tiktokVideoObserver.observe(v));
-  }
+  feed.querySelectorAll("[data-profile-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.profileVideo));
+  return;
+ }
+ if(!posts.length){feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';return}
+ feed.innerHTML=posts.map(p=>{
+  const liked=!!currentUser&&(p.likes||[]).includes(currentUser.uid),url=postMediaUrl(p),video=isVideoPost(p),tiktokVideo=viewMode==="home"&&video&&!!url;
+  const media=url?(video
+   ?'<video class="post-media" '+(tiktokVideo?'data-tiktok-video="1" autoplay muted loop':'controls')+' playsinline preload="metadata" src="'+escapeAttr(url)+'"></video>'
+   :'<img class="post-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Фото публикации">'):"";
+  return '<article id="post-'+escapeAttr(p.id)+'" class="post tiktok-post'+(url?' has-media':'')+(video?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+escapeAttr(p.uid||"")+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео для просмотра</div>':"")+'<div class="post-actions">'+(currentUser&&p.uid===currentUser.uid?'<button data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button>':"")+(video?'<button data-view-video="'+escapeAttr(p.id)+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+escapeAttr(p.id)+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+escapeAttr(p.id)+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+escapeAttr(p.id)+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+escapeAttr(p.id)+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+escapeAttr(p.id)+'">Отправить</button></div></article>';
+ }).join("");
+ const sharedPostId=new URLSearchParams(location.search).get("post");
+ if(sharedPostId){const target=document.getElementById("post-"+sharedPostId);if(target)target.scrollIntoView({behavior:"smooth",block:"center"});}
+ feed.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>openChannel(b.dataset.channel));
+ feed.querySelectorAll("[data-view-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.viewVideo));
+ feed.querySelectorAll("[data-tiktok-video]").forEach(v=>v.onclick=()=>openVideoViewer(v.closest(".post")?.id?.replace("post-","")));
+ feed.querySelectorAll("[data-comment-focus]").forEach(b=>b.onclick=()=>{const p=allPosts.find(x=>x.id===b.dataset.commentFocus);if(!p)return;if(isVideoPost(p)&&postMediaUrl(p)){openVideoViewer(p.id);return}const box=document.getElementById("comment-"+p.id);box?.scrollIntoView({behavior:"smooth",block:"center"});box?.focus()});
+ feed.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>{if(!currentUser){login();return}openShare(b.dataset.share)});
+ feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
+ feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{if(!currentUser){login();return}const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message))});
+ feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;if(!currentUser){login();return}b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value=""}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
+ if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
+ if(viewMode==="home"&&"IntersectionObserver" in window){
+  tiktokVideoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
+   const v=entry.target;
+   if(entry.isIntersecting&&entry.intersectionRatio>=0.35){v.play().catch(()=>{})}else v.pause();
+  }),{threshold:[0,0.35,0.65,1]});
+  feed.querySelectorAll("[data-tiktok-video]").forEach(v=>tiktokVideoObserver.observe(v));
+ }
 }
 function stopCamera(){
  if(mediaRecorder&&mediaRecorder.state!=="inactive")mediaRecorder.stop();
