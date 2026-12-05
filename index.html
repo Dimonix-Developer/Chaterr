@@ -173,6 +173,10 @@ function isVideoPost(p){
  return kind==="video"||kind.startsWith("video/")||url.includes("/video/upload/")||url.endsWith(".mp4")||url.includes(".mp4?");
 }
 function postMediaUrl(p){return p.mediaUrl||p.videoUrl||""}
+function bindPostManagement(feed){
+ feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
+ feed.querySelectorAll("[data-visibility]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=allPosts.find(x=>x.id===b.dataset.visibility);if(!p||!currentUser||p.uid!==currentUser.uid)return;const makePrivate=!(p.visibility==="private"||p.isPrivate===true);b.disabled=true;try{await updateDoc(doc(db,"posts",p.id),{visibility:makePrivate?"private":"public"});}catch(err){b.disabled=false;alert("Не удалось изменить приватность. Проверь правила Firestore для обновления своих публикаций: "+err.message)}});
+}
 function render(){
  if(viewMode==="inbox"||viewMode==="create")return;
  const feed=$("feed");
@@ -180,7 +184,7 @@ function render(){
   const owner=!!currentUser&&p.uid===currentUser.uid;
   const isPrivate=p.visibility==="private"||p.isPrivate===true;
   if(viewMode==="profile")return p.uid===viewedChannelUid&&(!isPrivate||owner);
-  if(isPrivate)return owner&&viewMode==="home";
+  if(isPrivate)return false;
   if(viewMode==="friends")return friendUids.has(p.uid)&&(postMediaUrl(p));
   return true;
  });
@@ -194,13 +198,15 @@ function render(){
    const media=video
     ?'<video class="profile-tile-media" muted playsinline preload="metadata" src="'+escapeAttr(url)+'"></video><span class="profile-tile-play">▶</span>'
     :'<img class="profile-tile-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Публикация">';
-   return '<div class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" role="button" tabindex="0" aria-label="Открыть публикацию">'+media+'<span class="profile-tile-privacy">'+(privatePost?'🔒 Приватное':'🌐 Публичное')+'</span><div class="profile-tile-tools"><button type="button" data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Сделать публичным':'🔒 Сделать приватным')+'</button><button type="button" class="delete-tile" data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button></div></div>';
+   const ownerPost=!!currentUser&&p.uid===currentUser.uid;
+   return '<div class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" role="button" tabindex="0" aria-label="Открыть публикацию">'+media+(ownerPost?'<span class="profile-tile-privacy">'+(privatePost?'🔒 Приватное':'🌐 Публичное')+'</span><div class="profile-tile-tools"><button type="button" data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Сделать публичным':'🔒 Сделать приватным')+'</button><button type="button" class="delete-tile" data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button></div>':"")+'</div>';
   }).join("");
   feed.querySelectorAll("[data-profile-video]").forEach(b=>{
    const open=()=>openVideoViewer(b.dataset.profileVideo);
    b.onclick=e=>{if(e.target.closest("button"))return;open()};
    b.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&!e.target.closest("button")){e.preventDefault();open()}};
   });
+  bindPostManagement(feed);
   return;
  }
  if(!posts.length){feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';return}
@@ -219,8 +225,7 @@ function render(){
  feed.querySelectorAll("[data-tiktok-video]").forEach(v=>v.onclick=()=>openVideoViewer(v.closest(".post")?.id?.replace("post-","")));
  feed.querySelectorAll("[data-comment-focus]").forEach(b=>b.onclick=()=>{const p=allPosts.find(x=>x.id===b.dataset.commentFocus);if(!p)return;if(isVideoPost(p)&&postMediaUrl(p)){openVideoViewer(p.id);return}const box=document.getElementById("comment-"+p.id);box?.scrollIntoView({behavior:"smooth",block:"center"});box?.focus()});
  feed.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>{if(!currentUser){login();return}openShare(b.dataset.share)});
- feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
- feed.querySelectorAll("[data-visibility]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=allPosts.find(x=>x.id===b.dataset.visibility);if(!p||!currentUser||p.uid!==currentUser.uid)return;const makePrivate=!(p.visibility==="private"||p.isPrivate===true);b.disabled=true;try{await updateDoc(doc(db,"posts",p.id),{visibility:makePrivate?"private":"public",isPrivate:makePrivate});}catch(err){b.disabled=false;alert("Не удалось изменить приватность. Проверь правила Firestore для обновления своих публикаций: "+err.message)}});
+ bindPostManagement(feed);
  feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{if(!currentUser){login();return}const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message))});
  feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;if(!currentUser){login();return}b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value=""}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
  if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
