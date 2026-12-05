@@ -166,6 +166,7 @@ function avatar(src,name){return src?'<img class="avatar" src="'+escapeAttr(src)
 function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function escapeAttr(s=""){return escapeHtml(s);}
 function dateText(ts){try{return ts?.toDate?ts.toDate().toLocaleString("ru-RU"):"только что"}catch{return"только что"}}
+let tiktokVideoObserver=null;
 function render(){
   if(viewMode==="inbox"||viewMode==="create")return;
   const feed=$("feed");
@@ -175,6 +176,7 @@ function render(){
     return true;
   });
   feed.classList.toggle("profile-video-grid",viewMode==="profile");
+  feed.classList.toggle("tiktok-home-feed",viewMode==="home");
   if(viewMode==="profile"){
     const mediaPosts=posts.filter(p=>p.mediaUrl&&(p.mediaType==="video"||p.mediaType==="image"));
     if(!mediaPosts.length){
