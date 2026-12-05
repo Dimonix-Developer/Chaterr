@@ -72,7 +72,7 @@ import {getFirestore,doc,getDoc,getDocs,collection,addDoc,deleteDoc,query,where,
 const firebaseConfig={apiKey:"AIzaSyD3Er2iVYH6G5vj3YdF6Cj34EJXIXyEiiU",authDomain:"chatly-19613.firebaseapp.com",projectId:"chatly-19613",storageBucket:"chatly-19613.firebasestorage.app",messagingSenderId:"1080401916394",appId:"1:1080401916394:web:a7fb0c1c5807d0744c8293",measurementId:"G-N7J83W8FK7"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const CLOUDINARY_CLOUD_NAME="how79nbz",CLOUDINARY_UPLOAD_PRESET="ml_default";
-const $=id=>document.getElementById(id);let currentUser=null,profile={},selectedFile=null,unsubscribe=null,allPosts=[],videoOnly=false,viewMode="home",cameraStream=null,cameraFacing="environment",mediaRecorder=null,recordedChunks=[];
+const $=id=>document.getElementById(id);let currentUser=null,profile={},selectedFile=null,unsubscribe=null,allPosts=[],friendUids=new Set(),videoOnly=false,viewMode="home",cameraStream=null,cameraFacing="environment",mediaRecorder=null,recordedChunks=[];
 const login=()=>location.href="https://dimonix-developer.github.io/chatly-id/?returnUrl="+encodeURIComponent(location.href);
 $("loginBtn").onclick=login;$("authLoginBtn").onclick=login;
 $("logoutBtn").onclick=async()=>{await signOut(auth);};
@@ -81,13 +81,21 @@ function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","
 function escapeAttr(s=""){return escapeHtml(s);}
 function dateText(ts){try{return ts?.toDate?ts.toDate().toLocaleString("ru-RU"):"только что"}catch{return"только что"}}
 function render(){
- if(viewMode==="inbox"||viewMode==="friends"||viewMode==="create")return;
- const feed=$("feed");let posts=allPosts.filter(p=>viewMode==="profile"?p.uid===currentUser.uid:viewMode==="videos"?p.mediaType==="video":true);
- if(!posts.length){feed.innerHTML='<div class="empty">Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨</div>';return}
- feed.innerHTML=posts.map(p=>{const liked=(p.likes||[]).includes(currentUser.uid);const media=p.mediaUrl?(p.mediaType==="video"?'<video class="post-media" controls playsinline preload="metadata" src="'+escapeAttr(p.mediaUrl)+'"></video>':'<img class="post-media" loading="lazy" src="'+escapeAttr(p.mediaUrl)+'" alt="Фото публикации">'):"";return '<article class="post tiktok-post"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><div class="post-name">'+escapeHtml(p.displayName||"Пользователь")+'</div><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+'<div class="post-actions">'+(p.uid===currentUser.uid?'<button data-delete="'+p.id+'">🗑 Удалить</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+p.id+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+p.id+'">💬 '+(p.comments||[]).length+'</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+p.id+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+p.id+'">Отправить</button></div></article>'}).join("");
- feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id));}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
- feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message));});
- feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;const p=allPosts.find(x=>x.id===id);if(!p)return;b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value="";}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
+  if(viewMode==="inbox"||viewMode==="create")return;
+  const feed=$("feed");
+  let posts=allPosts.filter(p=>{
+    if(viewMode==="profile")return p.uid===currentUser.uid;
+    if(viewMode==="friends")return friendUids.has(p.uid)&&(p.mediaType==="video"||p.mediaType==="image");
+    return true;
+  });
+  if(!posts.length){
+    feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';
+    return;
+  }
+  feed.innerHTML=posts.map(p=>{const liked=(p.likes||[]).includes(currentUser.uid);const media=p.mediaUrl?(p.mediaType==="video"?'<video class="post-media" controls playsinline preload="metadata" src="'+escapeAttr(p.mediaUrl)+'"></video>':'<img class="post-media" loading="lazy" src="'+escapeAttr(p.mediaUrl)+'" alt="Фото публикации">'):"";return '<article class="post tiktok-post"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><div class="post-name">'+escapeHtml(p.displayName||"Пользователь")+'</div><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+'<div class="post-actions">'+(p.uid===currentUser.uid?'<button data-delete="'+p.id+'">🗑 Удалить</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+p.id+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+p.id+'">💬 '+(p.comments||[]).length+'</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+p.id+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+p.id+'">Отправить</button></div></article>'}).join("");
+  feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id));}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
+  feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message));});
+  feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;const p=allPosts.find(x=>x.id===id);if(!p)return;b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value="";}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
 }
 
 function stopCamera(){
@@ -132,46 +140,43 @@ async function renderPeopleView(mode){
  const feed=$("feed");
  feed.innerHTML='<div class="empty">Загружаем…</div>';
  try{
-  let rows=[];
-  let snap;
-  try{
-   snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
-  }catch(e){
-   throw new Error("Не удалось прочитать список chats: "+e.message);
-  }
-  if(mode==="friends"){
-   rows=await Promise.all(snap.docs.map(async d=>{
-    const data=d.data(),uid=(data.members||[]).find(x=>x!==currentUser.uid);
-    if(!uid)return null;
-    let sentSnap;
-    try{
-     sentSnap=await getDocs(query(collection(db,"chats",d.id,"messages"),where("uid","==",currentUser.uid),limit(1)));
-    }catch(e){
-     throw new Error("Нет доступа к сообщениям чата "+d.id+": "+e.message);
-    }
-    if(sentSnap.empty)return null;
-    let p={};try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch{}
-    return {uid,name:p.username||"Пользователь",photo:p.photoURL||"",subtitle:"Вы переписывались в Chatly"};
-   }));
-   rows=rows.filter(Boolean);
-  }else{
-   rows=await Promise.all(snap.docs.map(async d=>{
-    const data=d.data(),uid=(data.members||[]).find(x=>x!==currentUser.uid);
-    if(!uid)return null;
-    let p={};try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch{}
-    return {uid,name:p.username||"Пользователь",photo:p.photoURL||"",subtitle:data.lastMessage||"Открой переписку"};
-   }));
-   rows=rows.filter(Boolean);
-  }
-  if(!rows.length){
-   feed.innerHTML='<div class="empty">'+(mode==="friends"?'👥 Здесь появятся люди, которым ты сам хотя бы раз написал в Chatly. Те, кто только написал тебе, не появятся, пока ты не ответишь.':'✉️ Пока нет переписок. Когда тебе напишут в Chatly, чат появится здесь.')+'</div>';
+  const snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
+  const rows=await Promise.all(snap.docs.map(async d=>{
+   const data=d.data(),members=Array.isArray(data.members)?data.members:[];
+   const uid=members.find(x=>x!==currentUser.uid);
+   if(!uid)return null;
+   let p={};
+   try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch(e){console.warn("Не удалось загрузить профиль собеседника",e)}
+   return {uid,name:p.username||p.displayName||"Пользователь",photo:p.photoURL||"",subtitle:data.lastMessage||"Открыть переписку"};
+  }));
+  const clean=rows.filter(Boolean);
+  if(!clean.length){
+   feed.innerHTML='<div class="empty">✉️ Пока нет переписок. Когда появится чат в Chatly, он отобразится здесь.</div>';
    return;
   }
-  feed.innerHTML=rows.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name)+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name)+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle)+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
+  feed.innerHTML=clean.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name)+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name)+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle)+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
   feed.querySelectorAll("[data-open-chat]").forEach(el=>el.onclick=()=>{location.href="https://dimonix-developer.github.io/Chatly---call-your-friends-and-chat/chat.html?uid="+encodeURIComponent(el.dataset.openChat)});
  }catch(e){
-  console.error("Chaterr people view error:",e);
-  feed.innerHTML='<div class="empty">Не удалось загрузить раздел: '+escapeHtml(e.message)+'</div>';
+  console.error("Chaterr inbox error:",e);
+  feed.innerHTML='<div class="empty">Не удалось загрузить входящие: '+escapeHtml(e.message)+'</div>';
+ }
+}
+
+async function loadFriendsFeed(){
+ const feed=$("feed");
+ feed.innerHTML='<div class="empty">Загружаем публикации друзей…</div>';
+ try{
+  const snap=await getDocs(collection(db,"users",currentUser.uid,"contacts"));
+  friendUids=new Set();
+  snap.docs.forEach(d=>{
+   const data=d.data()||{};
+   const uid=data.uid||data.contactUid||data.userId||data.friendUid||d.id;
+   if(uid&&uid!==currentUser.uid)friendUids.add(uid);
+  });
+  render();
+ }catch(e){
+  console.error("Chaterr contacts error:",e);
+  feed.innerHTML='<div class="empty">Не удалось загрузить контакты Chatly: '+escapeHtml(e.message)+'</div>';
  }
 }
 
@@ -190,7 +195,7 @@ function setView(mode){
  }else if(mode==="inbox"){
    $("feedTitle").classList.remove("hidden");$("feedTitle").textContent="Входящие";
    $("feed").classList.remove("hidden");$("feed").innerHTML='<div class="empty">💌 Сообщения появятся здесь. Раздел личных сообщений готовится!</div>';
- }else if(mode==="friends"||mode==="inbox"){renderPeopleView(mode);}else render();
+ }else if(mode==="friends"){loadFriendsFeed();}else if(mode==="inbox"){renderPeopleView("inbox");}else render();
 }
 $("homeNav").onclick=()=>setView("home");
 $("friendsNav").onclick=()=>setView("friends");
