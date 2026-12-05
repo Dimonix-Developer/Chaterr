@@ -177,7 +177,10 @@ function render(){
  if(viewMode==="inbox"||viewMode==="create")return;
  const feed=$("feed");
  const posts=allPosts.filter(p=>{
-  if(viewMode==="profile")return p.uid===viewedChannelUid;
+  const owner=!!currentUser&&p.uid===currentUser.uid;
+  const isPrivate=p.visibility==="private"||p.isPrivate===true;
+  if(viewMode==="profile")return p.uid===viewedChannelUid&&(!isPrivate||owner);
+  if(isPrivate)return owner&&viewMode==="home";
   if(viewMode==="friends")return friendUids.has(p.uid)&&(postMediaUrl(p));
   return true;
  });
@@ -187,13 +190,17 @@ function render(){
   const mediaPosts=posts.filter(p=>postMediaUrl(p));
   if(!mediaPosts.length){feed.innerHTML='<div class="empty">Пока нет фото и видео. Опубликуй первое! ✨</div>';return}
   feed.innerHTML=mediaPosts.map(p=>{
-   const url=postMediaUrl(p),video=isVideoPost(p);
+   const url=postMediaUrl(p),video=isVideoPost(p),privatePost=p.visibility==="private"||p.isPrivate===true;
    const media=video
     ?'<video class="profile-tile-media" muted playsinline preload="metadata" src="'+escapeAttr(url)+'"></video><span class="profile-tile-play">▶</span>'
     :'<img class="profile-tile-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Публикация">';
-   return '<button type="button" class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" aria-label="Открыть публикацию">'+media+'</button>';
+   return '<div class="profile-video-tile" data-profile-video="'+escapeAttr(p.id)+'" role="button" tabindex="0" aria-label="Открыть публикацию">'+media+'<span class="profile-tile-privacy">'+(privatePost?'🔒 Приватное':'🌐 Публичное')+'</span><div class="profile-tile-tools"><button type="button" data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Сделать публичным':'🔒 Сделать приватным')+'</button><button type="button" class="delete-tile" data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button></div></div>';
   }).join("");
-  feed.querySelectorAll("[data-profile-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.profileVideo));
+  feed.querySelectorAll("[data-profile-video]").forEach(b=>{
+   const open=()=>openVideoViewer(b.dataset.profileVideo);
+   b.onclick=e=>{if(e.target.closest("button"))return;open()};
+   b.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&!e.target.closest("button")){e.preventDefault();open()}};
+  });
   return;
  }
  if(!posts.length){feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';return}
@@ -202,7 +209,8 @@ function render(){
   const media=url?(video
    ?'<video class="post-media" '+(tiktokVideo?'data-tiktok-video="1" autoplay muted loop':'controls')+' playsinline preload="metadata" src="'+escapeAttr(url)+'"></video>'
    :'<img class="post-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Фото публикации">'):"";
-  return '<article id="post-'+escapeAttr(p.id)+'" class="post tiktok-post'+(url?' has-media':'')+(video?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+escapeAttr(p.uid||"")+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео для просмотра</div>':"")+'<div class="post-actions">'+(currentUser&&p.uid===currentUser.uid?'<button data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button>':"")+(video?'<button data-view-video="'+escapeAttr(p.id)+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+escapeAttr(p.id)+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+escapeAttr(p.id)+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+escapeAttr(p.id)+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+escapeAttr(p.id)+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+escapeAttr(p.id)+'">Отправить</button></div></article>';
+  const privatePost=p.visibility==="private"||p.isPrivate===true;
+  return '<article id="post-'+escapeAttr(p.id)+'" class="post tiktok-post'+(url?' has-media':'')+(video?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+escapeAttr(p.uid||"")+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+(privatePost?' · 🔒 Приватное':'')+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео для просмотра</div>':"")+'<div class="post-actions">'+(currentUser&&p.uid===currentUser.uid?'<button data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Публичное':'🔒 Приватное')+'</button><button data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button>':"")+(video?'<button data-view-video="'+escapeAttr(p.id)+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+escapeAttr(p.id)+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+escapeAttr(p.id)+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+escapeAttr(p.id)+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+escapeAttr(p.id)+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+escapeAttr(p.id)+'">Отправить</button></div></article>';
  }).join("");
  const sharedPostId=new URLSearchParams(location.search).get("post");
  if(sharedPostId){const target=document.getElementById("post-"+sharedPostId);if(target)target.scrollIntoView({behavior:"smooth",block:"center"});}
@@ -211,7 +219,8 @@ function render(){
  feed.querySelectorAll("[data-tiktok-video]").forEach(v=>v.onclick=()=>openVideoViewer(v.closest(".post")?.id?.replace("post-","")));
  feed.querySelectorAll("[data-comment-focus]").forEach(b=>b.onclick=()=>{const p=allPosts.find(x=>x.id===b.dataset.commentFocus);if(!p)return;if(isVideoPost(p)&&postMediaUrl(p)){openVideoViewer(p.id);return}const box=document.getElementById("comment-"+p.id);box?.scrollIntoView({behavior:"smooth",block:"center"});box?.focus()});
  feed.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>{if(!currentUser){login();return}openShare(b.dataset.share)});
- feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
+ feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
+ feed.querySelectorAll("[data-visibility]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=allPosts.find(x=>x.id===b.dataset.visibility);if(!p||!currentUser||p.uid!==currentUser.uid)return;const makePrivate=!(p.visibility==="private"||p.isPrivate===true);b.disabled=true;try{await updateDoc(doc(db,"posts",p.id),{visibility:makePrivate?"private":"public",isPrivate:makePrivate});}catch(err){b.disabled=false;alert("Не удалось изменить приватность. Проверь правила Firestore для обновления своих публикаций: "+err.message)}});
  feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{if(!currentUser){login();return}const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message))});
  feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;if(!currentUser){login();return}b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value=""}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
  if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
@@ -259,7 +268,7 @@ $("recordVideoBtn").onclick=()=>{
 };
 
 $("mediaFile").onchange=()=>{selectedFile=$("mediaFile").files[0]||null;$("mediaPreview").innerHTML="";if(!selectedFile)return;if(selectedFile.size>50*1024*1024){alert("Файл слишком большой. Максимум 50 МБ.");selectedFile=null;$("mediaFile").value="";return}const url=URL.createObjectURL(selectedFile);$("mediaPreview").innerHTML=selectedFile.type.startsWith("video/")?'<video class="preview" controls src="'+url+'"></video>':'<img class="preview" src="'+url+'" alt="Предпросмотр">';};
-$("publishBtn").onclick=async()=>{const text=$("postText").value.trim(),file=selectedFile;if(!text&&!file){$("publishStatus").textContent="Добавь текст, фото или видео.";return}const btn=$("publishBtn");btn.disabled=true;$("publishStatus").textContent="Публикуем…";try{let mediaUrl="",mediaType="";if(file){mediaType=file.type.startsWith("video/")?"video":"image";const form=new FormData();form.append("file",file);form.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);form.append("folder","chaterr/"+currentUser.uid);const resource=mediaType==="video"?"video":"image";const uploadResponse=await fetch("https://api.cloudinary.com/v1_1/"+CLOUDINARY_CLOUD_NAME+"/"+resource+"/upload",{method:"POST",body:form});const uploadData=await uploadResponse.json();if(!uploadResponse.ok)throw new Error(uploadData.error?.message||"Cloudinary не принял файл");mediaUrl=uploadData.secure_url;if(!mediaUrl)throw new Error("Cloudinary не вернул ссылку на файл")}await addDoc(collection(db,"posts"),{uid:currentUser.uid,username:profile.username||currentUser.displayName||"user",displayName:profile.displayName||profile.username||currentUser.displayName||"Пользователь",photoURL:channelProfile.avatarUrl||profile.photoURL||currentUser.photoURL||"",text,mediaUrl,mediaType,likes:[],comments:[],createdAt:serverTimestamp()});$("postText").value="";$("mediaFile").value="";$("mediaPreview").innerHTML="";selectedFile=null;$("publishStatus").textContent="Опубликовано!";}catch(e){console.error(e);$("publishStatus").textContent="Ошибка публикации: "+e.message;}finally{btn.disabled=false}};
+$("publishBtn").onclick=async()=>{const text=$("postText").value.trim(),file=selectedFile;if(!text&&!file){$("publishStatus").textContent="Добавь текст, фото или видео.";return}const btn=$("publishBtn");btn.disabled=true;$("publishStatus").textContent="Публикуем…";try{let mediaUrl="",mediaType="";if(file){mediaType=file.type.startsWith("video/")?"video":"image";const form=new FormData();form.append("file",file);form.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);form.append("folder","chaterr/"+currentUser.uid);const resource=mediaType==="video"?"video":"image";const uploadResponse=await fetch("https://api.cloudinary.com/v1_1/"+CLOUDINARY_CLOUD_NAME+"/"+resource+"/upload",{method:"POST",body:form});const uploadData=await uploadResponse.json();if(!uploadResponse.ok)throw new Error(uploadData.error?.message||"Cloudinary не принял файл");mediaUrl=uploadData.secure_url;if(!mediaUrl)throw new Error("Cloudinary не вернул ссылку на файл")}await addDoc(collection(db,"posts"),{uid:currentUser.uid,username:profile.username||currentUser.displayName||"user",displayName:profile.displayName||profile.username||currentUser.displayName||"Пользователь",photoURL:channelProfile.avatarUrl||profile.photoURL||currentUser.photoURL||"",text,mediaUrl,mediaType,visibility:"public",isPrivate:false,likes:[],comments:[],createdAt:serverTimestamp()});$("postText").value="";$("mediaFile").value="";$("mediaPreview").innerHTML="";selectedFile=null;$("publishStatus").textContent="Опубликовано!";}catch(e){console.error(e);$("publishStatus").textContent="Ошибка публикации: "+e.message;}finally{btn.disabled=false}};
 
 
 
@@ -427,8 +436,8 @@ if ("serviceWorker" in navigator) {
 .tiktok-video-card .post-head .avatar{border:2px solid #fff}
 .tiktok-video-card .post-text{position:absolute!important;z-index:2!important;left:16px!important;right:82px!important;bottom:70px!important;margin:0!important;color:white!important;text-shadow:0 1px 4px #000!important;max-height:4.5em;overflow:hidden}
 .tiktok-video-card .post-actions{position:absolute!important;z-index:3!important;right:10px!important;bottom:82px!important;width:58px!important;display:grid!important;gap:12px!important;margin:0!important;padding:0!important;border:0!important}
-.tiktok-video-card .post-actions button{width:48px!important;height:48px!important;padding:4px!important;border-radius:50%!important;background:#171920b8!important;color:white!important;font-size:12px!important;backdrop-filter:blur(8px)}
-.tiktok-video-card .post-actions button[data-delete]{display:none}
+.tiktok-video-card .post-actions button{width:48px!important;min-height:44px!important;height:auto!important;padding:5px!important;border-radius:16px!important;background:#171920d9!important;color:white!important;font-size:11px!important;backdrop-filter:blur(8px);overflow-wrap:anywhere}
+.tiktok-video-card .post-actions button[data-delete],.tiktok-video-card .post-actions button[data-visibility]{display:block!important}
 .tiktok-video-card .comments,.tiktok-video-card .comment-box{display:none!important}
 .tiktok-video-card .tiktok-video-hint{position:absolute;z-index:2;right:78px;bottom:16px;color:#fff9;font-size:11px}
 .profile-video-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px!important;align-content:start}
@@ -436,6 +445,10 @@ if ("serviceWorker" in navigator) {
 .profile-tile-media{display:block;width:100%;height:100%;object-fit:cover}
 .profile-tile-play{position:absolute;left:8px;top:8px;color:white;text-shadow:0 1px 5px #000;font-size:17px}
 .profile-tile-likes{position:absolute;left:7px;bottom:7px;color:white;font-size:12px;font-weight:800;text-shadow:0 1px 5px #000}
+.profile-tile-privacy{position:absolute;left:6px;top:6px;padding:4px 7px;border-radius:20px;background:#090a0dcf;color:white;font-size:10px;font-weight:750;pointer-events:none}
+.profile-tile-tools{position:absolute;left:4px;right:4px;bottom:4px;display:grid;gap:4px}
+.profile-tile-tools button{border:0;border-radius:8px;padding:6px 3px;background:#090a0de8;color:white;font-size:10px;font-weight:700;cursor:pointer}
+.profile-tile-tools .delete-tile{background:#572a32ed}
 @media(max-width:850px){
  body:not(.create-mode) #feed.tiktok-home-feed{height:auto!important;max-height:none!important;overflow:visible!important;scroll-snap-type:y mandatory!important;gap:10px!important;padding:0!important}
  body:not(.create-mode) .tiktok-video-card{height:calc(100dvh - 132px)!important;min-height:460px!important;max-height:none!important;border-radius:0!important}
