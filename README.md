@@ -1,2 +1,0 @@
-# Chaterr
-Соцсеть от Chatly
