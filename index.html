@@ -109,6 +109,30 @@ body:not(.create-mode) #feedTitle{display:none}
 .channel-buttons .btn{min-width:130px}
 .channel-avatar-empty{display:grid;place-items:center;font-size:32px}
 @media(max-width:600px){.post.tiktok-post.video-list-item{padding:12px;border-radius:16px}.post.tiktok-post.video-list-item .post-media{aspect-ratio:16/9;max-height:360px}.channel-buttons .btn{flex:1;min-width:0}}
+
+/* Restore normal page scrolling and a regular feed layout */
+html,body{min-height:100%;height:auto;overflow-x:hidden;overflow-y:auto}
+body{overflow-y:auto}
+.layout{height:auto;min-height:0;align-items:start}
+main{height:auto;min-height:0;overflow:visible}
+#feed{display:grid;grid-template-columns:minmax(0,1fr);height:auto!important;min-height:0;max-height:none;overflow:visible!important;gap:14px;scroll-snap-type:none;overscroll-behavior:auto;padding:0; margin:0 auto;max-width:620px}
+.post.tiktok-post{position:relative;display:block;width:100%;height:auto!important;min-height:0!important;max-height:none;margin:0;padding:16px;overflow:visible;border-radius:18px;scroll-snap-align:none;justify-content:initial;background:var(--surface);color:var(--text)}
+.post.tiktok-post.has-media::after{display:none}
+.post.tiktok-post .post-media{position:relative;inset:auto;display:block;width:100%;height:auto;max-height:70vh;aspect-ratio:auto;object-fit:contain;border-radius:13px;background:#08090d;margin:12px 0}
+.post.tiktok-post .post-head,.post.tiktok-post .post-text,.post.tiktok-post .post-actions,.post.tiktok-post .comments,.post.tiktok-post .comment-box{position:relative;inset:auto;z-index:auto;margin-left:0;margin-right:0;color:var(--text);text-shadow:none}
+.post.tiktok-post .post-head{order:initial;margin-bottom:8px}
+.post.tiktok-post .post-text{order:initial;margin:8px 0}
+.post.tiktok-post .post-actions{order:initial;display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.post.tiktok-post .post-actions button{background:var(--surface2);color:var(--text);backdrop-filter:none}
+.post.tiktok-post .comments,.post.tiktok-post .comment-box{order:initial}
+.post.tiktok-post.video-list-item .post-media{aspect-ratio:16/9;max-height:520px;object-fit:contain}
+@media(max-width:850px){
+ body:not(.create-mode){padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ body:not(.create-mode) .layout{display:block;height:auto;min-height:0;margin:0;padding:0 10px 16px}
+ body:not(.create-mode) #feed{height:auto!important;max-height:none;overflow:visible!important;padding:0 0 12px;gap:12px}
+ body:not(.create-mode) .post.tiktok-post{height:auto!important;min-height:0!important;border-radius:16px;padding:13px}
+}
+
 </style>
 </head>
 <body>
