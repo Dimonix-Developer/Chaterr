@@ -134,12 +134,16 @@ async function renderPeopleView(mode){
  try{
   let rows=[];
   if(mode==="friends"){
-   const snap=await getDocs(collection(db,"users",currentUser.uid,"contacts"));
+   // Показываем только собеседников, которым текущий пользователь сам хотя бы раз отправил сообщение.
+   // Если человек написал первым, но пользователь ему ещё не ответил, он в «Друзьях» не появится.
+   const snap=await getDocs(query(collection(db,"chats"),where("members","array-contains",currentUser.uid)));
    rows=await Promise.all(snap.docs.map(async d=>{
-    const data=d.data(),uid=data.uid||d.id;
-    if(!uid||uid===currentUser.uid)return null;
+    const data=d.data(),uid=(data.members||[]).find(x=>x!==currentUser.uid);
+    if(!uid)return null;
+    const sentSnap=await getDocs(query(collection(db,"chats",d.id,"messages"),where("uid","==",currentUser.uid),limit(1)));
+    if(sentSnap.empty)return null;
     let p={};try{const ps=await getDoc(doc(db,"users",uid));if(ps.exists())p=ps.data()}catch{}
-    return {uid,name:p.username||data.username||"Пользователь",photo:p.photoURL||"",subtitle:"Друг в Chatly"};
+    return {uid,name:p.username||"Пользователь",photo:p.photoURL||"",subtitle:"Вы переписывались в Chatly"};
    }));
    rows=rows.filter(Boolean);
   }else{
@@ -153,7 +157,7 @@ async function renderPeopleView(mode){
    rows=rows.filter(Boolean);
   }
   if(!rows.length){
-   feed.innerHTML='<div class="empty">'+(mode==="friends"?'👥 Здесь появятся друзья из твоих контактов Chatly. Добавляй друзей в Chatly — список синхронизируется.':'✉️ Пока нет переписок. Когда тебе напишут в Chatly, чат появится здесь.')+'</div>';
+   feed.innerHTML='<div class="empty">'+(mode==="friends"?'👥 Здесь появятся люди, которым ты сам хотя бы раз написал в Chatly. Те, кто только написал тебе, не появятся, пока ты не ответишь.':'✉️ Пока нет переписок. Когда тебе напишут в Chatly, чат появится здесь.')+'</div>';
    return;
   }
   feed.innerHTML=rows.map(x=>'<div class="person-row" data-open-chat="'+escapeAttr(x.uid)+'">'+avatar(x.photo,x.name)+'<div class="person-info"><div class="person-title">'+escapeHtml(x.name)+'</div><div class="person-subtitle">'+escapeHtml(x.subtitle)+'</div></div><button class="person-open" type="button">Открыть</button></div>').join("");
