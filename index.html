@@ -167,12 +167,19 @@ function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","
 function escapeAttr(s=""){return escapeHtml(s);}
 function dateText(ts){try{return ts?.toDate?ts.toDate().toLocaleString("ru-RU"):"только что"}catch{return"только что"}}
 let tiktokVideoObserver=null;
-function isVideoPost(p){
- const kind=String(p.mediaType||p.type||"").toLowerCase();
- const url=String(p.mediaUrl||p.videoUrl||"").toLowerCase();
- return kind==="video"||kind.startsWith("video/")||url.includes("/video/upload/")||url.endsWith(".mp4")||url.includes(".mp4?");
+function postMediaUrl(p){
+ const value=p.mediaUrl||p.videoUrl||p.mediaURL||p.videoURL||p.video||"";
+ if(typeof value==="string")return value;
+ if(value&&typeof value==="object")return value.url||value.secure_url||value.src||"";
+ return "";
 }
-function postMediaUrl(p){return p.mediaUrl||p.videoUrl||""}
+function isVideoPost(p){
+ const kind=String(p.mediaType||p.type||p.fileType||p.mimeType||p.resourceType||"").toLowerCase();
+ const url=String(postMediaUrl(p)).toLowerCase();
+ return kind==="video"||kind.startsWith("video/")||kind.includes("video")||
+  url.includes("/video/upload/")||url.includes("/raw/upload/")&&/\.(mp4|webm|mov|m4v|m3u8)(?:$|[?#])/.test(url)||
+  /\.(mp4|webm|mov|m4v|ogv|m3u8)(?:$|[?#])/.test(url);
+}
 function bindPostManagement(feed){
  feed.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const id=b.dataset.delete,p=allPosts.find(x=>x.id===id);if(!p||!currentUser||p.uid!==currentUser.uid)return;if(!confirm("Удалить эту публикацию? Она исчезнет из Chaterr."))return;b.disabled=true;try{await deleteDoc(doc(db,"posts",id))}catch(e){b.disabled=false;alert("Не удалось удалить публикацию: "+e.message)}});
  feed.querySelectorAll("[data-visibility]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const p=allPosts.find(x=>x.id===b.dataset.visibility);if(!p||!currentUser||p.uid!==currentUser.uid)return;const makePrivate=!(p.visibility==="private"||p.isPrivate===true);b.disabled=true;try{await updateDoc(doc(db,"posts",p.id),{visibility:makePrivate?"private":"public"});}catch(err){b.disabled=false;alert("Не удалось изменить приватность. Проверь правила Firestore для обновления своих публикаций: "+err.message)}});
@@ -186,6 +193,7 @@ function render(){
   if(viewMode==="profile")return p.uid===viewedChannelUid&&(!isPrivate||owner);
   if(isPrivate)return false;
   if(viewMode==="friends")return friendUids.has(p.uid)&&(postMediaUrl(p));
+  if(viewMode==="home")return isVideoPost(p)&&!!postMediaUrl(p);
   return true;
  });
  feed.classList.toggle("profile-video-grid",viewMode==="profile");
@@ -209,7 +217,7 @@ function render(){
   bindPostManagement(feed);
   return;
  }
- if(!posts.length){feed.innerHTML='<div class="empty">'+(viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';return}
+ if(!posts.length){feed.innerHTML='<div class="empty">'+(viewMode==="home"?'🎬 Пока нет публичных видео. Опубликуй видео — оно появится в рекомендациях!':viewMode==="friends"?'👥 Пока нет фото и видео от твоих контактов Chatly.':'Пока здесь пусто. Стань первым — опубликуй фото, видео или запись! ✨')+'</div>';return}
  feed.innerHTML=posts.map(p=>{
   const liked=!!currentUser&&(p.likes||[]).includes(currentUser.uid),url=postMediaUrl(p),video=isVideoPost(p),tiktokVideo=viewMode==="home"&&video&&!!url;
   const media=url?(video
@@ -421,8 +429,14 @@ onAuthStateChanged(auth,async user=>{
   profile={};$("headerName").textContent="";$("sideName").textContent="Гость";$("sideHandle").textContent="Просмотр без аккаунта";
   viewMode="home";viewedChannelUid=null;$("channelPanel").style.display="none";$("composer").style.display="none";$("feedTitle").textContent="Для вас";
  }
- const q=query(collection(db,"posts"),orderBy("createdAt","desc"),limit(60));
- unsubscribe=onSnapshot(q,s=>{allPosts=s.docs.map(d=>({id:d.id,...d.data()}));render();if(viewMode==="profile"&&viewedChannelUid)renderChannelPanel(viewedChannelUid)},e=>{$("feed").innerHTML='<div class="empty">Не удалось загрузить ленту: '+escapeHtml(e.message)+'</div>'});
+ const q=collection(db,"posts");
+ unsubscribe=onSnapshot(q,s=>{
+  allPosts=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
+   const time=x=>x?.createdAt?.toMillis?x.createdAt.toMillis():x?.createdAt?.seconds?x.createdAt.seconds*1000:0;
+   return time(b)-time(a);
+  });
+  render();if(viewMode==="profile"&&viewedChannelUid)renderChannelPanel(viewedChannelUid);
+ },e=>{$("feed").innerHTML='<div class="empty">Не удалось загрузить ленту: '+escapeHtml(e.message)+'</div>'});
  if(user)setView("home");else{$("feedTitle").classList.remove("hidden");$("feed").classList.remove("hidden");render()}
 });
 </script>
