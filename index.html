@@ -219,7 +219,7 @@ function render(){
    ?'<video class="post-media" '+(tiktokVideo?'data-tiktok-video="1" autoplay muted loop':'controls')+' playsinline preload="metadata" src="'+escapeAttr(url)+'"></video>'
    :'<img class="post-media" loading="lazy" src="'+escapeAttr(url)+'" alt="Фото публикации">'):"";
   const privatePost=p.visibility==="private"||p.isPrivate===true;
-  return '<article id="post-'+escapeAttr(p.id)+'" '+(tiktokVideo?'data-open-video="'+escapeAttr(p.id)+'"':'')+' class="post tiktok-post'+(url?' has-media':'')+(video?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+escapeAttr(p.uid||"")+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+(privatePost?' · 🔒 Приватное':'')+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео для просмотра</div>':"")+'<div class="post-actions">'+(currentUser&&p.uid===currentUser.uid?'<button data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Публичное':'🔒 Приватное')+'</button><button data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button>':"")+(video?'<button data-view-video="'+escapeAttr(p.id)+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+escapeAttr(p.id)+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+escapeAttr(p.id)+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+escapeAttr(p.id)+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+escapeAttr(p.id)+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+escapeAttr(p.id)+'">Отправить</button></div></article>';
+  return '<article id="post-'+escapeAttr(p.id)+'" '+(tiktokVideo?'data-open-video="'+escapeAttr(p.id)+'" tabindex="0" aria-label="Открыть видео"':'')+' class="post tiktok-post'+(url?' has-media':'')+(video?' video-list-item':'')+(tiktokVideo?' tiktok-video-card':'')+'"><div class="post-head">'+avatar(p.photoURL,p.displayName)+'<div><button class="post-name" data-channel="'+escapeAttr(p.uid||"")+'">'+escapeHtml(p.displayName||"Пользователь")+'</button><div class="post-time">@'+escapeHtml(p.username||"user")+' · '+dateText(p.createdAt)+(privatePost?' · 🔒 Приватное':'')+'</div></div></div>'+(p.text?'<div class="post-text">'+escapeHtml(p.text)+'</div>':"")+media+(tiktokVideo?'<div class="tiktok-video-hint">Нажми на видео для просмотра</div>':"")+'<div class="post-actions">'+(currentUser&&p.uid===currentUser.uid?'<button data-visibility="'+escapeAttr(p.id)+'">'+(privatePost?'🌐 Публичное':'🔒 Приватное')+'</button><button data-delete="'+escapeAttr(p.id)+'">🗑 Удалить</button>':"")+(video?'<button data-view-video="'+escapeAttr(p.id)+'">⛶ Смотреть</button>':"")+'<button class="'+(liked?"liked":"")+'" data-like="'+escapeAttr(p.id)+'">'+(liked?"♥":"♡")+' '+(p.likes||[]).length+'</button><button data-comment-focus="'+escapeAttr(p.id)+'">💬 '+(p.comments||[]).length+'</button><button data-share="'+escapeAttr(p.id)+'">↗ Поделиться</button></div><div class="comments">'+(p.comments||[]).slice(-3).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")+'</div><div class="comment-box"><input id="comment-'+escapeAttr(p.id)+'" maxlength="500" placeholder="Написать комментарий…"><button class="btn secondary" data-comment="'+escapeAttr(p.id)+'">Отправить</button></div></article>';
  }).join("");
  const sharedPostId=new URLSearchParams(location.search).get("post");
  if(sharedPostId){const target=document.getElementById("post-"+sharedPostId);if(target)target.scrollIntoView({behavior:"smooth",block:"center"});}
@@ -231,21 +231,6 @@ function render(){
  feed.querySelectorAll("[data-like]").forEach(b=>b.onclick=async()=>{if(!currentUser){login();return}const p=allPosts.find(x=>x.id===b.dataset.like);if(!p)return;await updateDoc(doc(db,"posts",p.id),{likes:(p.likes||[]).includes(currentUser.uid)?arrayRemove(currentUser.uid):arrayUnion(currentUser.uid)}).catch(e=>alert("Не удалось поставить лайк: "+e.message))});
  feed.querySelectorAll("[data-comment]").forEach(b=>b.onclick=async()=>{const id=b.dataset.comment,input=$("comment-"+id),text=input.value.trim();if(!text)return;if(!currentUser){login();return}b.disabled=true;try{await updateDoc(doc(db,"posts",id),{comments:arrayUnion({uid:currentUser.uid,name:profile.username||currentUser.displayName||"Пользователь",text,createdAt:Date.now()})});input.value=""}catch(e){alert("Не удалось отправить комментарий: "+e.message)}finally{b.disabled=false}});
 
-const videoFeed=$("feed");
-if(!videoFeed.dataset.videoOpenBound){
- videoFeed.dataset.videoOpenBound="1";
- videoFeed.addEventListener("click",e=>{
-  const target=e.target.closest("[data-open-video]");
-  if(!target||e.target.closest("button")||e.target.closest(".post-actions"))return;
-  openVideoViewer(target.dataset.openVideo);
- });
- videoFeed.addEventListener("keydown",e=>{
-  if(e.key!=="Enter"&&e.key!==" ")return;
-  const target=e.target.closest("[data-open-video]");
-  if(!target||e.target.closest("button"))return;
-  e.preventDefault();openVideoViewer(target.dataset.openVideo);
- });
-}
 
  if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
  if(viewMode==="home"&&"IntersectionObserver" in window){
@@ -256,6 +241,19 @@ if(!videoFeed.dataset.videoOpenBound){
   feed.querySelectorAll("[data-tiktok-video]").forEach(v=>tiktokVideoObserver.observe(v));
  }
 }
+// Обработчики устанавливаются один раз и работают даже до первой загрузки публикаций.
+const videoFeed=$("feed");
+videoFeed.addEventListener("click",e=>{
+ const target=e.target.closest("[data-open-video]");
+ if(!target||!videoFeed.contains(target)||e.target.closest("button")||e.target.closest(".post-actions"))return;
+ openVideoViewer(target.dataset.openVideo);
+});
+videoFeed.addEventListener("keydown",e=>{
+ if(e.key!=="Enter"&&e.key!==" ")return;
+ const target=e.target.closest("[data-open-video]");
+ if(!target||!videoFeed.contains(target)||e.target.closest("button"))return;
+ e.preventDefault();openVideoViewer(target.dataset.openVideo);
+});
 function stopCamera(){
  if(mediaRecorder&&mediaRecorder.state!=="inactive")mediaRecorder.stop();
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
