@@ -1,4 +1,4 @@
-const CACHE_NAME = "chaterr-shell-v5";
+const CACHE_NAME = "chaterr-shell-v6";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/chaterr.svg"];
 
 self.addEventListener("install", event => {
