@@ -377,7 +377,7 @@ async function renderPeopleView(mode){
   feed.querySelectorAll("[data-open-chat]").forEach(el=>el.onclick=()=>{const p=clean.find(x=>x.uid===el.dataset.openChat);openIntegratedChat(el.dataset.openChat,p?.name,p?.photo)});
  }catch(e){console.error("Chaterr inbox error:",e);feed.innerHTML='<div class="empty">Не удалось загрузить входящие: '+escapeHtml(e.message)+'</div>'}
 }
-async async function loadFriendsFeed(){
+async function loadFriendsFeed(){
  const feed=$("feed");
  feed.innerHTML='<div class="empty">Загружаем публикации друзей…</div>';
  try{
