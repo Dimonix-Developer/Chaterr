@@ -147,7 +147,7 @@ main{height:auto;min-height:0;overflow:visible}
 </div>
 <nav class="bottom-nav" id="bottomNav"><button class="active" data-view="home"><span>🏠</span><span>Главная</span></button><button data-view="friends"><span>👥</span><span>Друзья</span></button><button data-view="create"><span>＋</span><span>Создать</span></button><button data-view="inbox"><span>✉️</span><span>Входящие</span></button><button data-view="profile"><span>👤</span><span>Профиль</span></button></nav>
 <div class="overlay" id="imageFullOverlay" style="z-index:100000"><button id="closeFullImage" class="btn secondary" style="position:absolute;top:14px;right:14px">Закрыть ✕</button><img id="fullImage" alt="Фото полностью" style="max-width:96vw;max-height:90dvh;object-fit:contain;border-radius:12px"></div>
-<div class="overlay" id="videoOverlay"><div class="viewer"><div style="display:flex;justify-content:space-between;align-items:center"><b>Просмотр видео</b><button class="btn secondary" id="closeVideo">Закрыть ✕</button></div><video id="viewerVideo" controls playsinline></video><div class="viewer-comments"><b id="viewerCommentTitle">Комментарии</b><div class="comments" id="viewerComments"></div><div class="comment-box"><input id="viewerCommentInput" maxlength="500" placeholder="Написать комментарий…"><button class="btn" id="viewerCommentSend">Отправить</button></div></div></div></div>
+<div class="overlay video-overlay" id="videoOverlay"><section class="video-viewer-shell" role="dialog" aria-modal="true" aria-label="Просмотр видео"><div class="video-viewer-top"><div class="video-viewer-heading"><span class="video-viewer-kicker">CHATERR · VIDEO</span><b>Просмотр видео</b></div><button class="video-viewer-close" id="closeVideo" type="button" aria-label="Закрыть просмотр">✕</button></div><div class="video-viewer-layout"><div class="video-stage"><video id="viewerVideo" controls playsinline preload="auto"></video><div class="video-stage-caption">Смотри видео и управляй воспроизведением</div></div><aside class="video-viewer-comments"><div class="video-comments-heading"><b id="viewerCommentTitle">Комментарии</b><span>Общение под видео</span></div><div class="comments" id="viewerComments"></div><div class="comment-box"><input id="viewerCommentInput" maxlength="500" placeholder="Написать комментарий…"><button class="btn" id="viewerCommentSend">Отправить</button></div></aside></div></section></div>
 <div class="overlay" id="shareOverlay"><div class="viewer share-dialog"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b id="shareDialogTitle">Поделиться публикацией</b><button class="btn secondary" id="closeShare">Закрыть ✕</button></div><button class="btn secondary" id="copyPostLink">🔗 Скопировать ссылку</button><b>Отправить в Chatly</b><input id="shareSearch" class="share-search" type="search" placeholder="Найти друга или переписку…"><div id="shareFriends" class="share-list"></div></div></div>
 <div class="chat-overlay" id="chatOverlay"><section class="chat-shell"><div class="chat-top"><button class="btn secondary" id="chatBack">←</button><img class="avatar" id="chatAvatar" alt=""><div class="person-info"><div class="person-title" id="chatName">Переписка</div><div class="person-subtitle">Сообщения Chatly · синхронизация в реальном времени</div></div><button class="btn secondary" id="chatClose">✕</button></div><div class="chat-messages" id="chatMessages"><div class="empty">Загрузка сообщений…</div></div><div class="chat-notice" id="chatNotice"></div><div id="chatPhotoPreview"></div><form class="chat-composer" id="chatForm"><button class="chat-photo-button" id="chatPhotoButton" type="button" aria-label="Прикрепить фото">＋</button><input class="chat-photo-input" id="chatPhotoInput" type="file" accept="image/*,video/*"><textarea id="chatInput" rows="1" maxlength="5000" placeholder="Написать сообщение…"></textarea><button class="btn" id="chatSend" type="submit">➤</button></form></section></div>
 <div class="footer">Chaterr · часть экосистемы Chatly</div>
@@ -233,12 +233,29 @@ function render(){
 
 
  if(tiktokVideoObserver)tiktokVideoObserver.disconnect();
- if(viewMode==="home"&&"IntersectionObserver" in window){
-  tiktokVideoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
-   const v=entry.target;
-   if(entry.isIntersecting&&entry.intersectionRatio>=0.35){v.play().catch(()=>{})}else v.pause();
-  }),{threshold:[0,0.35,0.65,1]});
-  feed.querySelectorAll("[data-tiktok-video]").forEach(v=>tiktokVideoObserver.observe(v));
+ const feedVideos=[...feed.querySelectorAll("[data-tiktok-video]")];
+ const playFeedVideo=v=>{
+  if(!v||!v.isConnected)return;
+  v.dataset.feedActive="1";
+  v.muted=true;v.defaultMuted=true;v.playsInline=true;
+  v.setAttribute("muted","");v.setAttribute("playsinline","");
+  const attempt=()=>{if(v.dataset.feedActive==="1"&&!document.hidden)v.play().catch(()=>{});};
+  attempt();
+  if(v.readyState<2)v.addEventListener("canplay",attempt,{once:true});
+ };
+ if(viewMode==="home"&&feedVideos.length){
+  if("IntersectionObserver" in window){
+   tiktokVideoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
+    const v=entry.target;
+    if(entry.isIntersecting&&entry.intersectionRatio>=0.12){
+     feedVideos.forEach(other=>{if(other!==v){other.dataset.feedActive="0";other.pause();}});
+     playFeedVideo(v);
+    }else{v.dataset.feedActive="0";v.pause();}
+   }),{root:feed,rootMargin:"0px",threshold:[0,0.12,0.3,0.6,1]});
+   feedVideos.forEach(v=>{v.preload="auto";v.load();tiktokVideoObserver.observe(v);});
+  }else{
+   feedVideos.forEach((v,i)=>{v.preload=i===0?"auto":"metadata";if(i===0){v.load();playFeedVideo(v);}});
+  }
  }
 }
 // Обработчики устанавливаются один раз и работают даже до первой загрузки публикаций.
@@ -360,7 +377,7 @@ function openVideoViewer(id){
  if(!url||!isVideoPost(post)){alert("Не удалось открыть видео: ссылка на видео не найдена.");return}
  activeViewerPost=post;
  const player=$("viewerVideo");
- player.pause();player.removeAttribute("src");player.src=url;player.load();
+ player.pause();player.removeAttribute("src");player.src=url;player.muted=false;player.load();
  $("viewerCommentTitle").textContent="Комментарии · "+(post.comments||[]).length;
  $("viewerComments").innerHTML=(post.comments||[]).map(c=>'<div class="comment"><b>'+escapeHtml(c.name||"Пользователь")+'</b> '+escapeHtml(c.text)+'</div>').join("")||'<div class="muted">Пока нет комментариев.</div>';
  $("viewerCommentInput").value="";$("videoOverlay").classList.add("open");player.play().catch(()=>{});
@@ -517,5 +534,21 @@ if ("serviceWorker" in navigator) {
 #videoOverlay{z-index:99999}
 #videoOverlay.open{display:flex;z-index:99999}
 #videoOverlay .viewer video{display:block;width:100%;max-height:72dvh;object-fit:contain;background:#000}
+
+/* Chaterr video viewer refresh */
+.video-overlay{padding:clamp(10px,2.5vw,28px);background:radial-gradient(ellipse at 50% 0%,rgba(104,75,180,.2),transparent 55%),rgba(4,5,9,.96);backdrop-filter:blur(16px)}
+.video-viewer-shell{width:min(1180px,100%);height:min(92dvh,900px);min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.13);border-radius:26px;background:linear-gradient(145deg,#191b27,#0c0e15 65%);box-shadow:0 28px 100px rgba(0,0,0,.58);color:#fff}
+.video-viewer-top{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025)}
+.video-viewer-heading{display:grid;gap:3px}.video-viewer-heading b{font-size:18px;letter-spacing:-.3px}.video-viewer-kicker{font-size:10px;letter-spacing:1.8px;font-weight:800;color:#b9a4ff}
+.video-viewer-close{width:40px;height:40px;flex:0 0 40px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(255,255,255,.08);color:#fff;font-size:19px;cursor:pointer;transition:background .18s,transform .18s}.video-viewer-close:hover{background:rgba(255,255,255,.17);transform:scale(1.04)}
+.video-viewer-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0}
+.video-stage{position:relative;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at center,#171923 0%,#050609 72%);padding:14px}
+.video-stage video{display:block;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;background:#030406;border-radius:16px}
+.video-stage-caption{position:absolute;left:25px;bottom:22px;padding:7px 11px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(0,0,0,.48);backdrop-filter:blur(10px);color:rgba(255,255,255,.75);font-size:11px;pointer-events:none}
+.video-viewer-comments{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px;padding:18px;border-left:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025)}
+.video-comments-heading{display:grid;gap:4px}.video-comments-heading b{font-size:16px}.video-comments-heading span{font-size:12px;color:#a6a8b7}
+.video-viewer-comments .comments{flex:1;min-height:0;max-height:none;overflow:auto;display:flex;flex-direction:column;gap:9px;padding-right:3px}.video-viewer-comments .comment{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06);border-radius:13px;color:#f4f4fa;line-height:1.4;overflow-wrap:anywhere}.video-viewer-comments .comment b{color:#c7b5ff}.video-viewer-comments .comment-box{display:flex;gap:8px;margin-top:auto}.video-viewer-comments .comment-box input{min-width:0;flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);color:#fff;border-radius:13px;padding:11px}.video-viewer-comments .comment-box input::placeholder{color:#a5a6b3}.video-viewer-comments .comment-box .btn{flex:0 0 auto;border:0;border-radius:13px;background:linear-gradient(135deg,#8265e8,#5a48b8);color:#fff;padding:0 14px}
+@media(max-width:700px){.video-overlay{padding:0}.video-viewer-shell{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.video-viewer-top{padding:calc(12px + env(safe-area-inset-top)) 14px 12px}.video-viewer-heading b{font-size:16px}.video-viewer-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(190px,34dvh);gap:0}.video-stage{padding:6px;min-height:0}.video-stage video{border-radius:10px}.video-stage-caption{left:14px;bottom:13px;font-size:10px}.video-viewer-comments{padding:12px 13px calc(12px + env(safe-area-inset-bottom));border-left:0;border-top:1px solid rgba(255,255,255,.1);gap:8px}.video-comments-heading span{display:none}.video-viewer-comments .comments{gap:6px}.video-viewer-comments .comment-box input{padding:10px}.video-viewer-comments .comment-box .btn{padding:0 12px}}
+@media(prefers-reduced-motion:reduce){.video-viewer-close{transition:none}}
 </style>
 </body></html>
