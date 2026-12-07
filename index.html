@@ -486,12 +486,13 @@ if ("serviceWorker" in navigator) {
  body:not(.create-mode) .tiktok-video-card{height:calc(100dvh - 132px)!important;min-height:460px!important;max-height:none!important;border-radius:0!important}
  body:not(.create-mode) .profile-video-grid{margin:0 -10px!important;width:calc(100% + 20px)!important;gap:2px!important}
 }
-
+<style id="chaterr-tiktok-fixes">
 /* Reliable TikTok-style page scrolling: snap each video while the feed is active. */
 html:has(#feed.tiktok-home-feed){scroll-snap-type:y mandatory;scroll-padding-top:72px}
 #feed.tiktok-home-feed .tiktok-video-card{scroll-snap-align:start;scroll-snap-stop:always}
 #feed.tiktok-home-feed .post-media{touch-action:pan-y}
 #videoOverlay.open{z-index:99999}
 #videoOverlay .viewer video{display:block;width:100%;max-height:72dvh;object-fit:contain;background:#000}
+</style>
 </style>
 </body></html>
