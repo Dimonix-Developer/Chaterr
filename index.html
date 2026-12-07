@@ -147,7 +147,7 @@ main{height:auto;min-height:0;overflow:visible}
 </div>
 <nav class="bottom-nav" id="bottomNav"><button class="active" data-view="home"><span>🏠</span><span>Главная</span></button><button data-view="friends"><span>👥</span><span>Друзья</span></button><button data-view="create"><span>＋</span><span>Создать</span></button><button data-view="inbox"><span>✉️</span><span>Входящие</span></button><button data-view="profile"><span>👤</span><span>Профиль</span></button></nav>
 <div class="overlay" id="imageFullOverlay" style="z-index:100000"><button id="closeFullImage" class="btn secondary" style="position:absolute;top:14px;right:14px">Закрыть ✕</button><img id="fullImage" alt="Фото полностью" style="max-width:96vw;max-height:90dvh;object-fit:contain;border-radius:12px"></div>
-<div class="overlay video-overlay" id="videoOverlay"><section class="video-viewer-shell" role="dialog" aria-modal="true" aria-label="Просмотр видео"><div class="video-viewer-top"><div class="video-viewer-heading"><span class="video-viewer-kicker">CHATERR · VIDEO</span><b>Просмотр видео</b></div><button class="video-viewer-close" id="closeVideo" type="button" aria-label="Закрыть просмотр">✕</button></div><div class="video-viewer-layout"><div class="video-stage"><video id="viewerVideo" controls playsinline preload="auto"></video><div class="video-stage-caption">Смотри видео и управляй воспроизведением</div></div><aside class="video-viewer-comments"><div class="video-comments-heading"><b id="viewerCommentTitle">Комментарии</b><span>Общение под видео</span></div><div class="comments" id="viewerComments"></div><div class="comment-box"><input id="viewerCommentInput" maxlength="500" placeholder="Написать комментарий…"><button class="btn" id="viewerCommentSend">Отправить</button></div></aside></div></section></div>
+<div class="overlay video-overlay" id="videoOverlay"><section class="video-viewer-shell" role="dialog" aria-modal="true" aria-label="Просмотр видео"><div class="video-viewer-top"><div class="video-viewer-heading"><span class="video-viewer-kicker" id="viewerKicker">CHATERR · VIDEO</span><b id="viewerHeading">Просмотр видео</b></div><div class="viewer-nav-controls"><button class="video-viewer-close viewer-step" id="viewerPrev" type="button" aria-label="Предыдущее видео">↑</button><button class="video-viewer-close viewer-step" id="viewerNext" type="button" aria-label="Следующее видео">↓</button><button class="video-viewer-close" id="closeVideo" type="button" aria-label="Закрыть просмотр">✕</button></div></div><div class="video-viewer-layout"><div class="video-stage" id="viewerStage"><video id="viewerVideo" controls playsinline preload="auto"></video><div class="video-stage-caption" id="viewerCaption">Смотри видео и управляй воспроизведением</div></div><aside class="video-viewer-comments"><div class="video-comments-heading"><b id="viewerCommentTitle">Комментарии</b><span>Общение под видео</span></div><div class="comments" id="viewerComments"></div><div class="comment-box"><input id="viewerCommentInput" maxlength="500" placeholder="Написать комментарий…"><button class="btn" id="viewerCommentSend">Отправить</button></div></aside></div></section></div>
 <div class="overlay" id="shareOverlay"><div class="viewer share-dialog"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b id="shareDialogTitle">Поделиться публикацией</b><button class="btn secondary" id="closeShare">Закрыть ✕</button></div><button class="btn secondary" id="copyPostLink">🔗 Скопировать ссылку</button><b>Отправить в Chatly</b><input id="shareSearch" class="share-search" type="search" placeholder="Найти друга или переписку…"><div id="shareFriends" class="share-list"></div></div></div>
 <div class="chat-overlay" id="chatOverlay"><section class="chat-shell"><div class="chat-top"><button class="btn secondary" id="chatBack">←</button><img class="avatar" id="chatAvatar" alt=""><div class="person-info"><div class="person-title" id="chatName">Переписка</div><div class="person-subtitle">Сообщения Chatly · синхронизация в реальном времени</div></div><button class="btn secondary" id="chatClose">✕</button></div><div class="chat-messages" id="chatMessages"><div class="empty">Загрузка сообщений…</div></div><div class="chat-notice" id="chatNotice"></div><div id="chatPhotoPreview"></div><form class="chat-composer" id="chatForm"><button class="chat-photo-button" id="chatPhotoButton" type="button" aria-label="Прикрепить фото">＋</button><input class="chat-photo-input" id="chatPhotoInput" type="file" accept="image/*,video/*"><textarea id="chatInput" rows="1" maxlength="5000" placeholder="Написать сообщение…"></textarea><button class="btn" id="chatSend" type="submit">➤</button></form></section></div>
 <div class="footer">Chaterr · часть экосистемы Chatly</div>
@@ -263,13 +263,13 @@ const videoFeed=$("feed");
 videoFeed.addEventListener("click",e=>{
  const target=e.target.closest("[data-open-video]");
  if(!target||!videoFeed.contains(target)||e.target.closest("button")||e.target.closest(".post-actions"))return;
- openVideoViewer(target.dataset.openVideo);
+ openVideoViewer(target.dataset.openVideo,target.classList.contains("profile-video-tile"));
 });
 videoFeed.addEventListener("keydown",e=>{
  if(e.key!=="Enter"&&e.key!==" ")return;
  const target=e.target.closest("[data-open-video]");
  if(!target||!videoFeed.contains(target)||e.target.closest("button"))return;
- e.preventDefault();openVideoViewer(target.dataset.openVideo);
+ e.preventDefault();openVideoViewer(target.dataset.openVideo,target.classList.contains("profile-video-tile"));
 });
 function stopCamera(){
  if(mediaRecorder&&mediaRecorder.state!=="inactive")mediaRecorder.stop();
@@ -370,12 +370,19 @@ async function loadShareFriends(){
  }catch(e){box.textContent="Не удалось загрузить контакты Chatly: "+e.message}
 }
 async function sendPostToFriend(uid,button){if(!activeSharePost||!currentUser)return;button.disabled=true;try{const post=activeSharePost,members=[currentUser.uid,uid].sort(),chatId=members.join("__"),chatRef=doc(db,"chats",chatId),chatSnap=await getDoc(chatRef);if(!chatSnap.exists())await setDoc(chatRef,{members,createdAt:serverTimestamp()});const kind=post.mediaType==="video"?"video":post.mediaType==="image"?"image":"";await addDoc(collection(db,"chats",chatId,"messages"),{type:"sharedPost",postId:post.id,postUrl:postUrl(post.id),mediaUrl:post.mediaUrl||"",mediaType:kind,caption:String(post.text||"").slice(0,500),creatorName:String(post.displayName||post.username||"Пользователь").slice(0,80),uid:currentUser.uid,createdAt:serverTimestamp()});await updateDoc(chatRef,{lastMessage:kind==="video"?"🎬 Видео из Chaterr":kind==="image"?"🖼 Фото из Chaterr":"↗ Публикация из Chaterr",lastSenderUid:currentUser.uid,lastMessageAt:serverTimestamp()});button.textContent="Отправлено ✓";}catch(e){button.disabled=false;alert("Не удалось отправить: "+e.message)}}
-function openVideoViewer(id){
- const post=allPosts.find(p=>String(p.id)===String(id));
+let profileViewerPosts=[],profileViewerIndex=-1,profileViewerTouchY=0;
+function openVideoViewer(id,profileMode=false){
+ if(profileMode){profileViewerPosts=allPosts.filter(p=>p.uid===viewedChannelUid&&isVideoPost(p)&&!!postMediaUrl(p)&&((p.visibility!=="private"&&p.isPrivate!==true)||(currentUser&&p.uid===currentUser.uid)));profileViewerIndex=profileViewerPosts.findIndex(p=>String(p.id)===String(id));}
+ const post=profileMode?profileViewerPosts[profileViewerIndex]:allPosts.find(p=>String(p.id)===String(id));
  if(!post){console.warn("Chaterr: публикация не найдена",id);return}
  const url=postMediaUrl(post);
  if(!url||!isVideoPost(post)){alert("Не удалось открыть видео: ссылка на видео не найдена.");return}
  activeViewerPost=post;
+ $("videoOverlay").classList.toggle("profile-video-mode",profileMode);
+ $("viewerKicker").textContent=profileMode?"CHATERR · PROFILE VIDEOS":"CHATERR · VIDEO";
+ $("viewerHeading").textContent=profileMode?"Видео профиля":"Просмотр видео";
+ $("viewerCaption").textContent=profileMode?"Листай вверх или вниз, чтобы переключать видео":"Смотри видео и управляй воспроизведением";
+ $("viewerPrev").classList.toggle("hidden",!profileMode);$("viewerNext").classList.toggle("hidden",!profileMode);
  const player=$("viewerVideo");
  player.pause();player.removeAttribute("src");player.src=url;player.muted=false;player.load();
  $("viewerCommentTitle").textContent="Комментарии · "+(post.comments||[]).length;
@@ -389,7 +396,12 @@ function openVideoViewer(id){
   }catch(e){alert("Не удалось отправить комментарий: "+e.message)}
  };
 }
-$("closeVideo").onclick=()=>{$("videoOverlay").classList.remove("open");$("viewerVideo").pause();$("viewerVideo").src=""};$("closeShare").onclick=()=>$("shareOverlay").classList.remove("open");
+function stepProfileVideo(direction){if(!$("videoOverlay").classList.contains("profile-video-mode"))return;const next=profileViewerIndex+direction;if(next<0||next>=profileViewerPosts.length)return;openVideoViewer(profileViewerPosts[next].id,true)}
+$("viewerPrev").onclick=()=>stepProfileVideo(-1);$("viewerNext").onclick=()=>stepProfileVideo(1);
+$("viewerStage").addEventListener("touchstart",e=>{profileViewerTouchY=e.touches[0]?.clientY||0},{passive:true});
+$("viewerStage").addEventListener("touchend",e=>{if(!$("videoOverlay").classList.contains("profile-video-mode"))return;const end=e.changedTouches[0]?.clientY||0,delta=profileViewerTouchY-end;if(Math.abs(delta)>55)stepProfileVideo(delta>0?1:-1)},{passive:true});
+document.addEventListener("keydown",e=>{if(!$("videoOverlay").classList.contains("open")||!$("videoOverlay").classList.contains("profile-video-mode"))return;if(e.key==="ArrowDown")stepProfileVideo(1);if(e.key==="ArrowUp")stepProfileVideo(-1)});
+$("closeVideo").onclick=()=>{$("videoOverlay").classList.remove("open","profile-video-mode");$("viewerVideo").pause();$("viewerVideo").removeAttribute("src");$("viewerVideo").load()};$("closeShare").onclick=()=>$("shareOverlay").classList.remove("open");
 
 let activeChatStop=null,activeChatUid=null,activeChatBusy=false;
 function closeIntegratedChat(){if(activeChatStop){activeChatStop();activeChatStop=null}activeChatUid=null;$("chatOverlay").classList.remove("open");$("chatMessages").innerHTML="";$("chatInput").value="";}
@@ -550,5 +562,21 @@ if ("serviceWorker" in navigator) {
 .video-viewer-comments .comments{flex:1;min-height:0;max-height:none;overflow:auto;display:flex;flex-direction:column;gap:9px;padding-right:3px}.video-viewer-comments .comment{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06);border-radius:13px;color:#f4f4fa;line-height:1.4;overflow-wrap:anywhere}.video-viewer-comments .comment b{color:#c7b5ff}.video-viewer-comments .comment-box{display:flex;gap:8px;margin-top:auto}.video-viewer-comments .comment-box input{min-width:0;flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);color:#fff;border-radius:13px;padding:11px}.video-viewer-comments .comment-box input::placeholder{color:#a5a6b3}.video-viewer-comments .comment-box .btn{flex:0 0 auto;border:0;border-radius:13px;background:linear-gradient(135deg,#8265e8,#5a48b8);color:#fff;padding:0 14px}
 @media(max-width:700px){.video-overlay{padding:0}.video-viewer-shell{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.video-viewer-top{padding:calc(12px + env(safe-area-inset-top)) 14px 12px}.video-viewer-heading b{font-size:16px}.video-viewer-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(190px,34dvh);gap:0}.video-stage{padding:6px;min-height:0}.video-stage video{border-radius:10px}.video-stage-caption{left:14px;bottom:13px;font-size:10px}.video-viewer-comments{padding:12px 13px calc(12px + env(safe-area-inset-bottom));border-left:0;border-top:1px solid rgba(255,255,255,.1);gap:8px}.video-comments-heading span{display:none}.video-viewer-comments .comments{gap:6px}.video-viewer-comments .comment-box input{padding:10px}.video-viewer-comments .comment-box .btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){.video-viewer-close{transition:none}}
+
+/* Profile videos: immersive vertical TikTok-like viewer */
+.viewer-nav-controls{display:flex;align-items:center;gap:8px}
+.viewer-step{font-size:20px;font-weight:900}
+#videoOverlay.profile-video-mode{padding:0;background:#030407}
+#videoOverlay.profile-video-mode .video-viewer-shell{width:min(100%,560px);height:100dvh;max-height:100dvh;border:0;border-radius:0;background:#050609}
+#videoOverlay.profile-video-mode .video-viewer-top{position:absolute;z-index:5;top:0;left:0;right:0;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;border:0;background:linear-gradient(#000b,transparent)}
+#videoOverlay.profile-video-mode .video-viewer-layout{display:block;position:relative;flex:1;min-height:0}
+#videoOverlay.profile-video-mode .video-stage{position:absolute;inset:0;padding:0;background:#030407}
+#videoOverlay.profile-video-mode .video-stage video{width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
+#videoOverlay.profile-video-mode .video-stage-caption{left:14px;bottom:14px;right:14px;text-align:center;border:0;background:#0008;color:#fff;font-size:11px}
+#videoOverlay.profile-video-mode .video-viewer-comments{position:absolute;left:0;right:0;bottom:0;height:34%;min-height:170px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border:0;background:linear-gradient(transparent,#090a0df2 18%);opacity:.98}
+#videoOverlay.profile-video-mode .video-comments-heading span{display:none}
+#videoOverlay.profile-video-mode .video-viewer-comments .comments{max-height:none}
+#videoOverlay.profile-video-mode .video-viewer-comments .comment-box{margin-top:4px}
+@media(min-width:701px){#videoOverlay.profile-video-mode .video-viewer-shell{height:min(94dvh,900px);max-height:94dvh;border:1px solid #ffffff22;border-radius:22px}#videoOverlay.profile-video-mode .video-viewer-top{top:max(3dvh,12px);left:calc(50% - min(280px,50vw));right:calc(50% - min(280px,50vw))}}
 </style>
 </body></html>
