@@ -281,7 +281,7 @@ $("recordVideoBtn").onclick=()=>{
 };
 
 $("mediaFile").onchange=()=>{selectedFile=$("mediaFile").files[0]||null;$("mediaPreview").innerHTML="";if(!selectedFile)return;if(selectedFile.size>50*1024*1024){alert("Файл слишком большой. Максимум 50 МБ.");selectedFile=null;$("mediaFile").value="";return}const url=URL.createObjectURL(selectedFile);$("mediaPreview").innerHTML=selectedFile.type.startsWith("video/")?'<video class="preview" controls src="'+url+'"></video>':'<img class="preview" src="'+url+'" alt="Предпросмотр">';};
-$("publishBtn").onclick=async()=>{const text=$("postText").value.trim(),file=selectedFile;if(!text&&!file){$("publishStatus").textContent="Добавь текст, фото или видео.";return}const btn=$("publishBtn");btn.disabled=true;$("publishStatus").textContent="Публикуем…";try{let mediaUrl="",mediaType="";if(file){mediaType=file.type.startsWith("video/")?"video":"image";const form=new FormData();form.append("file",file);form.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);form.append("folder","chaterr/"+currentUser.uid);const resource=mediaType==="video"?"video":"image";const uploadResponse=await fetch("https://api.cloudinary.com/v1_1/"+CLOUDINARY_CLOUD_NAME+"/"+resource+"/upload",{method:"POST",body:form});const uploadData=await uploadResponse.json();if(!uploadResponse.ok)throw new Error(uploadData.error?.message||"Cloudinary не принял файл");mediaUrl=uploadData.secure_url;if(!mediaUrl)throw new Error("Cloudinary не вернул ссылку на файл")}await addDoc(collection(db,"posts"),{uid:currentUser.uid,username:profile.username||currentUser.displayName||"user",displayName:profile.displayName||profile.username||currentUser.displayName||"Пользователь",photoURL:channelProfile.avatarUrl||profile.photoURL||currentUser.photoURL||"",text,mediaUrl,mediaType,visibility:"public",isPrivate:false,likes:[],comments:[],createdAt:serverTimestamp()});$("postText").value="";$("mediaFile").value="";$("mediaPreview").innerHTML="";selectedFile=null;$("publishStatus").textContent="Опубликовано!";}catch(e){console.error(e);$("publishStatus").textContent="Ошибка публикации: "+e.message;}finally{btn.disabled=false}};
+$("publishBtn").onclick=async()=>{if(!currentUser){login();return}const text=$("postText").value.trim(),file=selectedFile;if(!text&&!file){$("publishStatus").textContent="Добавь текст, фото или видео.";return}const btn=$("publishBtn");btn.disabled=true;$("publishStatus").textContent="Публикуем…";try{let mediaUrl="",mediaType="";if(file){mediaType=file.type.startsWith("video/")?"video":"image";const form=new FormData();form.append("file",file);form.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);form.append("folder","chaterr/"+currentUser.uid);const resource=mediaType==="video"?"video":"image";const uploadResponse=await fetch("https://api.cloudinary.com/v1_1/"+CLOUDINARY_CLOUD_NAME+"/"+resource+"/upload",{method:"POST",body:form});const uploadData=await uploadResponse.json();if(!uploadResponse.ok)throw new Error(uploadData.error?.message||"Cloudinary не принял файл");mediaUrl=uploadData.secure_url;if(!mediaUrl)throw new Error("Cloudinary не вернул ссылку на файл")}await addDoc(collection(db,"posts"),{uid:currentUser.uid,username:profile.username||currentUser.displayName||"user",displayName:profile.displayName||profile.username||currentUser.displayName||"Пользователь",photoURL:channelProfile.avatarUrl||profile.photoURL||currentUser.photoURL||"",text,mediaUrl,mediaType,visibility:"public",isPrivate:false,likes:[],comments:[],createdAt:serverTimestamp()});$("postText").value="";$("mediaFile").value="";$("mediaPreview").innerHTML="";selectedFile=null;$("publishStatus").textContent="Опубликовано!";}catch(e){console.error(e);$("publishStatus").textContent="Ошибка публикации: "+e.message;}finally{btn.disabled=false}};
 
 
 
@@ -410,10 +410,10 @@ function setView(mode){
  else {render();if(mode==="profile")renderChannelPanel();}
 }
 $("homeNav").onclick=()=>setView("home");
-$("friendsNav").onclick=()=>setView("friends");
-$("myProfileNav").onclick=()=>setView("profile");
-$("createNav").onclick=()=>setView("create");
-$("inboxNav").onclick=()=>setView("inbox");
+$("friendsNav").onclick=()=>currentUser?setView("friends"):login();
+$("myProfileNav").onclick=()=>currentUser?setView("profile"):login();
+$("createNav").onclick=()=>currentUser?setView("create"):login();
+$("inboxNav").onclick=()=>currentUser?setView("inbox"):login();
 $("bottomNav").querySelectorAll("button").forEach(b=>b.onclick=()=>setView(b.dataset.view));
 
 onAuthStateChanged(auth,async user=>{
