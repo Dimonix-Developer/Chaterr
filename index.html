@@ -230,7 +230,20 @@ function render(){
  if(sharedPostId){const target=document.getElementById("post-"+sharedPostId);if(target)target.scrollIntoView({behavior:"smooth",block:"center"});}
  feed.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>openChannel(b.dataset.channel));
  feed.querySelectorAll("[data-view-video]").forEach(b=>b.onclick=()=>openVideoViewer(b.dataset.viewVideo));
- feed.querySelectorAll("[data-tiktok-video]").forEach(v=>v.onclick=()=>openVideoViewer(v.closest(".post")?.id?.replace("post-","")));
+ feed.querySelectorAll(".tiktok-video-card").forEach(card=>{
+  card.onclick=e=>{
+   if(e.target.closest(".post-actions")||e.target.closest("[data-channel]"))return;
+   const id=card.id.startsWith("post-")?card.id.slice(5):"";
+   if(id)openVideoViewer(id);
+  };
+  card.onkeydown=e=>{
+   if((e.key==="Enter"||e.key===" ")&&!e.target.closest("button")){
+    e.preventDefault();
+    const id=card.id.startsWith("post-")?card.id.slice(5):"";
+    if(id)openVideoViewer(id);
+   }
+  };
+ });
  feed.querySelectorAll("[data-comment-focus]").forEach(b=>b.onclick=()=>{const p=allPosts.find(x=>x.id===b.dataset.commentFocus);if(!p)return;if(isVideoPost(p)&&postMediaUrl(p)){openVideoViewer(p.id);return}const box=document.getElementById("comment-"+p.id);box?.scrollIntoView({behavior:"smooth",block:"center"});box?.focus()});
  feed.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>{if(!currentUser){login();return}openShare(b.dataset.share)});
  bindPostManagement(feed);
@@ -460,10 +473,11 @@ if ("serviceWorker" in navigator) {
 </script>
 <style id="chaterr-full-media-viewer">#imageFullOverlay{background:rgba(0,0,0,.96);padding:48px 10px 12px}#imageFullOverlay.open{display:flex}#imageFullOverlay img{display:block;max-width:96vw;max-height:90dvh;width:auto;height:auto;object-fit:contain}#imageFullOverlay .btn{position:absolute;top:12px;right:12px}.chat-bubble img{cursor:zoom-in}.chat-bubble video{max-width:100%;max-height:60dvh;width:100%;border-radius:10px;background:#000}.chat-photo-preview{max-height:160px!important}</style>
 <style id="chaterr-tiktok-layout">
-/* TikTok-style For You video cards */
-#feed.tiktok-home-feed{scroll-snap-type:y mandatory;scroll-padding-top:72px}
-.tiktok-video-card{position:relative!important;height:min(78vh,820px)!important;min-height:520px!important;max-height:820px!important;padding:0!important;overflow:hidden!important;background:#050609!important;scroll-snap-align:start!important}
-.tiktok-video-card .post-media{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;object-fit:contain!important;margin:0!important;border-radius:0!important;background:#050609!important;cursor:pointer}
+/* TikTok-style video feed */
+#feed.tiktok-home-feed{scroll-snap-type:y mandatory;scroll-padding:0;overscroll-behavior-y:contain}
+#feed.tiktok-home-feed .tiktok-video-card{scroll-snap-align:start;scroll-snap-stop:always}
+.tiktok-video-card{position:relative!important;height:min(78vh,820px)!important;min-height:520px!important;max-height:820px!important;padding:0!important;overflow:hidden!important;background:#050609!important}
+.tiktok-video-card .post-media{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;object-fit:contain!important;margin:0!important;border-radius:0!important;background:#050609!important;cursor:pointer!important;touch-action:pan-y}
 .tiktok-video-card .post-head{position:absolute!important;z-index:2!important;left:16px!important;bottom:112px!important;color:white!important;text-shadow:0 1px 4px #000!important}
 .tiktok-video-card .post-head .avatar{border:2px solid #fff}
 .tiktok-video-card .post-text{position:absolute!important;z-index:2!important;left:16px!important;right:82px!important;bottom:70px!important;margin:0!important;color:white!important;text-shadow:0 1px 4px #000!important;max-height:4.5em;overflow:hidden}
@@ -473,26 +487,26 @@ if ("serviceWorker" in navigator) {
 .tiktok-video-card .comments,.tiktok-video-card .comment-box{display:none!important}
 .tiktok-video-card .tiktok-video-hint{position:absolute;z-index:2;right:78px;bottom:16px;color:#fff9;font-size:11px}
 .profile-video-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px!important;align-content:start}
-.profile-video-tile{position:relative;display:block;width:100%;aspect-ratio:3/4;min-width:0;overflow:hidden;padding:0;border:0;border-radius:5px;background:#242630;cursor:pointer}
+.profile-video-tile{position:relative;display:block;width:100%;aspect-ratio:3/4;min-width:0;overflow:hidden;padding:0;border:0;border-radius:5px;background:#242630;cursor:pointer;touch-action:manipulation}
 .profile-tile-media{display:block;width:100%;height:100%;object-fit:cover}
-.profile-tile-play{position:absolute;left:8px;top:8px;color:white;text-shadow:0 1px 5px #000;font-size:17px}
+.profile-tile-play{position:absolute;left:8px;top:8px;color:white;text-shadow:0 1px 5px #000;font-size:17px;pointer-events:none}
 .profile-tile-likes{position:absolute;left:7px;bottom:7px;color:white;font-size:12px;font-weight:800;text-shadow:0 1px 5px #000}
 .profile-tile-privacy{position:absolute;left:6px;top:6px;padding:4px 7px;border-radius:20px;background:#090a0dcf;color:white;font-size:10px;font-weight:750;pointer-events:none}
 .profile-tile-tools{position:absolute;left:4px;right:4px;bottom:4px;display:grid;gap:4px}
 .profile-tile-tools button{border:0;border-radius:8px;padding:6px 3px;background:#090a0de8;color:white;font-size:10px;font-weight:700;cursor:pointer}
 .profile-tile-tools .delete-tile{background:#572a32ed}
-@media(max-width:850px){
- body:not(.create-mode) #feed.tiktok-home-feed{height:auto!important;max-height:none!important;overflow:visible!important;scroll-snap-type:y mandatory!important;gap:10px!important;padding:0!important}
- body:not(.create-mode) .tiktok-video-card{height:calc(100dvh - 132px)!important;min-height:460px!important;max-height:none!important;border-radius:0!important}
- body:not(.create-mode) .profile-video-grid{margin:0 -10px!important;width:calc(100% + 20px)!important;gap:2px!important}
+@media(min-width:851px){
+ #feed.tiktok-home-feed{height:calc(100dvh - 100px);max-height:none;overflow-y:auto;grid-auto-rows:min(78vh,820px)}
 }
-<style id="chaterr-tiktok-fixes">
-/* Reliable TikTok-style page scrolling: snap each video while the feed is active. */
-html:has(#feed.tiktok-home-feed){scroll-snap-type:y mandatory;scroll-padding-top:72px}
-#feed.tiktok-home-feed .tiktok-video-card{scroll-snap-align:start;scroll-snap-stop:always}
-#feed.tiktok-home-feed .post-media{touch-action:pan-y}
-#videoOverlay.open{z-index:99999}
-#videoOverlay .viewer video{display:block;width:100%;max-height:72dvh;object-fit:contain;background:#000}
+@media(max-width:850px){
+ body:not(.create-mode) #feed.tiktok-home-feed{height:calc(100dvh - 54px - 76px - env(safe-area-inset-bottom))!important;max-height:none!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;scroll-snap-type:y mandatory!important;scroll-padding:0!important;grid-auto-rows:100%;gap:0!important;padding:0!important;margin:0!important;-webkit-overflow-scrolling:touch}
+ body:not(.create-mode) #feed.tiktok-home-feed .tiktok-video-card{height:100%!important;min-height:100%!important;max-height:none!important;border-radius:0!important}
+ body:not(.create-mode) .profile-video-grid{height:auto!important;overflow:visible!important;margin:0 -10px!important;width:calc(100% + 20px)!important;gap:2px!important}
+}
 </style>
+<style id="chaterr-tiktok-viewer-fixes">
+#videoOverlay{z-index:99999}
+#videoOverlay.open{display:flex;z-index:99999}
+#videoOverlay .viewer video{display:block;width:100%;max-height:72dvh;object-fit:contain;background:#000}
 </style>
 </body></html>
